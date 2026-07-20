@@ -1,0 +1,982 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>Tangent — follow the thread</title>
+
+<!-- PWA -->
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#14170f">
+<meta name="background-color" content="#14170f">
+<meta name="description" content="A place to catch a passing thought before it disappears, and follow where it branches.">
+
+<!-- Icons -->
+<link rel="icon" type="image/png" sizes="32x32" href="icons/favicon-32.png">
+<link rel="icon" type="image/png" sizes="16x16" href="icons/favicon-16.png">
+<link rel="shortcut icon" href="icons/favicon.ico">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+
+<!-- iOS standalone support -->
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Tangent">
+
+<!-- Windows tile -->
+<meta name="msapplication-TileColor" content="#14170f">
+<meta name="msapplication-TileImage" content="icons/icon-144.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,400;0,9..144,500;1,9..144,400&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --bg: #14170f;
+    --bg-raised: #1b1f16;
+    --bg-card: #20241a;
+    --ink: #eee9dc;
+    --ink-dim: #a7ab99;
+    --ink-faint: #6d7263;
+    --moss: #8ba377;
+    --moss-dim: #4d5c42;
+    --amber: #d1a15c;
+    --line: #33392a;
+    --line-strong: #454d34;
+    --radius: 10px;
+    --serif: 'Fraunces', serif;
+    --sans: 'IBM Plex Sans', sans-serif;
+    --mono: 'IBM Plex Mono', monospace;
+  }
+  *{ box-sizing: border-box; }
+  body{
+    margin:0;
+    background: var(--bg);
+    color: var(--ink);
+    font-family: var(--sans);
+    min-height:100vh;
+    min-height: 100dvh;
+    -webkit-tap-highlight-color: transparent;
+  }
+  .wrap{
+    max-width: 640px;
+    margin: 0 auto;
+    padding: 2.5rem 1.5rem 6rem;
+    padding-top: max(2.5rem, calc(env(safe-area-inset-top) + 1rem));
+    padding-left: max(1.5rem, env(safe-area-inset-left));
+    padding-right: max(1.5rem, env(safe-area-inset-right));
+    padding-bottom: max(6rem, calc(env(safe-area-inset-bottom) + 4rem));
+  }
+  textarea, input, button{ font-size: 16px; } /* prevents iOS auto-zoom on focus */
+  header{
+    display:flex;
+    align-items:baseline;
+    justify-content:space-between;
+    margin-bottom: 2rem;
+    padding-bottom: 1rem;
+    border-bottom: 1px solid var(--line);
+  }
+  .brand{
+    font-family: var(--serif);
+    font-style: italic;
+    font-size: 26px;
+    color: var(--ink);
+    letter-spacing: 0.2px;
+  }
+  .brand span{ color: var(--moss); font-style: normal; }
+  .viewtoggle{
+    display:flex;
+    gap: 4px;
+    background: var(--bg-raised);
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    padding: 3px;
+  }
+  .viewtoggle button{
+    font-family: var(--sans);
+    font-size: 13px;
+    color: var(--ink-dim);
+    background: transparent;
+    border: none;
+    padding: 6px 12px;
+    border-radius: 6px;
+    cursor: pointer;
+  }
+  .viewtoggle button.active{
+    background: var(--moss-dim);
+    color: var(--ink);
+  }
+
+  .capture{
+    background: var(--bg-card);
+    border: 1px solid var(--line);
+    border-radius: var(--radius);
+    padding: 1rem 1.1rem;
+    margin-bottom: 2.5rem;
+  }
+  .capture textarea{
+    width:100%;
+    background: transparent;
+    border: none;
+    color: var(--ink);
+    font-family: var(--serif);
+    font-size: 17px;
+    line-height: 1.5;
+    resize: none;
+    outline: none;
+    min-height: 44px;
+  }
+  .capture textarea::placeholder{ color: var(--ink-faint); font-style: italic; }
+  .capture-foot{
+    display:flex;
+    justify-content: space-between;
+    align-items:center;
+    margin-top: 8px;
+  }
+  .branchctx{
+    font-size: 12px;
+    color: var(--amber);
+    font-family: var(--mono);
+  }
+  .capture button.go{
+    font-family: var(--sans);
+    font-size: 13px;
+    font-weight:500;
+    color: var(--bg);
+    background: var(--moss);
+    border: none;
+    padding: 7px 14px;
+    border-radius: 7px;
+    cursor:pointer;
+  }
+  .capture button.go:hover{ background: #9bb787; }
+  .clearbranch{
+    background:none;border:none;color:var(--ink-faint);
+    font-size:12px;cursor:pointer;text-decoration:underline;
+    margin-left:8px;
+  }
+
+  /* Trail view */
+  .day-label{
+    font-family: var(--mono);
+    font-size: 12px;
+    color: var(--ink-faint);
+    text-transform: uppercase;
+    letter-spacing: 1px;
+    margin: 1.5rem 0 0.75rem;
+  }
+  .node-row{
+    display:flex;
+    gap: 12px;
+    position: relative;
+  }
+  .node-row.new{ animation: node-in 0.35s ease; }
+  @keyframes node-in{
+    from{ opacity:0; transform: translateY(-4px); }
+    to{ opacity:1; transform: translateY(0); }
+  }
+  @media (prefers-reduced-motion: reduce){
+    .node-row.new{ animation: none; }
+  }
+  .node-rail{
+    display:flex;
+    flex-direction:column;
+    align-items:center;
+    width: 14px;
+    flex-shrink:0;
+  }
+  .dot{
+    width: 9px; height:9px; border-radius:50%;
+    background: var(--moss);
+    margin-top: 6px;
+    flex-shrink:0;
+    box-shadow: 0 0 0 3px rgba(139,163,119,0.15);
+  }
+  .dot.branch{ background: var(--amber); box-shadow: 0 0 0 3px rgba(209,161,92,0.18); }
+  .stem{
+    width: 1px;
+    flex:1;
+    background: var(--line-strong);
+    min-height: 22px;
+  }
+  .node-body{
+    padding-bottom: 1.1rem;
+    flex:1;
+    cursor:pointer;
+  }
+  .node-text{
+    font-family: var(--serif);
+    font-size: 16px;
+    line-height: 1.4;
+    margin: 0 0 3px;
+  }
+  .node-meta{
+    font-family: var(--mono);
+    font-size: 11px;
+    color: var(--ink-faint);
+    display:flex;
+    gap:8px;
+    align-items:center;
+  }
+  .node-meta .from{ color: var(--amber); }
+  .temp{
+    display:inline-flex;
+    align-items:center;
+    gap:4px;
+  }
+  .temp-dot{
+    width:6px; height:6px; border-radius:50%;
+  }
+  .temp-hot .temp-dot{ background: var(--amber); box-shadow: 0 0 4px rgba(209,161,92,0.6); }
+  .temp-hot{ color: var(--amber); }
+  .temp-warm .temp-dot{ background: var(--moss); }
+  .temp-warm{ color: var(--moss); }
+  .temp-dormant .temp-dot{ background: var(--ink-faint); }
+  .temp-dormant{ color: var(--ink-faint); }
+  .branch-indent{ margin-left: 26px; border-left: 1px dashed var(--line); padding-left: 14px; }
+  .empty{
+    text-align:center;
+    color: var(--ink-faint);
+    font-family: var(--serif);
+    font-style: italic;
+    font-size: 15px;
+    padding: 3rem 1rem;
+  }
+
+  /* Map view */
+  .mapwrap{
+    background: var(--bg-card);
+    border: 1px solid var(--line);
+    border-radius: var(--radius);
+    padding: 1rem;
+    overflow: auto;
+  }
+  .maptip{
+    font-family: var(--mono);
+    font-size: 11px;
+    color: var(--ink-faint);
+    margin-bottom: 8px;
+  }
+  svg text{ font-family: var(--sans); }
+  .mapnode-label{ fill: var(--ink); font-size: 11px; }
+  .mapnode-sub{ fill: var(--ink-faint); font-size: 9px; }
+
+  .hint{
+    font-size:12px;
+    color: var(--ink-faint);
+    text-align:center;
+    margin-top: 2rem;
+    font-family: var(--mono);
+  }
+
+  /* Resurface card */
+  .resurface{
+    background: var(--bg-raised);
+    border: 1px solid var(--moss-dim);
+    border-left: 3px solid var(--amber);
+    border-radius: var(--radius);
+    padding: 0.9rem 1.1rem;
+    margin-bottom: 1.5rem;
+  }
+  .resurface-eyebrow{
+    font-family: var(--mono);
+    font-size: 11px;
+    color: var(--amber);
+    text-transform: uppercase;
+    letter-spacing: 1px;
+    margin-bottom: 6px;
+  }
+  .resurface-text{
+    font-family: var(--serif);
+    font-style: italic;
+    font-size: 16px;
+    line-height: 1.45;
+    margin: 0 0 4px;
+  }
+  .resurface-when{
+    font-family: var(--mono);
+    font-size: 11px;
+    color: var(--ink-faint);
+    margin-bottom: 10px;
+  }
+  .resurface-actions{ display:flex; gap:8px; }
+  .resurface-actions button{
+    font-family: var(--sans);
+    font-size: 12px;
+    border-radius: 7px;
+    padding: 6px 12px;
+    cursor:pointer;
+  }
+  .resurface-actions .pick{
+    background: var(--amber);
+    color: var(--bg);
+    border: none;
+    font-weight: 500;
+  }
+  .resurface-actions .pick:hover{ background: #e0b370; }
+  .resurface-actions .skip{
+    background: transparent;
+    color: var(--ink-faint);
+    border: 1px solid var(--line-strong);
+  }
+  .resurface-actions .skip:hover{ color: var(--ink); }
+
+  ::selection{ background: var(--moss-dim); }
+
+  /* PWA: install banner */
+  .install-banner{
+    display:none;
+    align-items:center;
+    justify-content:space-between;
+    gap:12px;
+    background: var(--bg-raised);
+    border: 1px solid var(--moss-dim);
+    border-radius: var(--radius);
+    padding: 0.8rem 1rem;
+    margin-bottom: 1.5rem;
+  }
+  .install-banner.show{ display:flex; }
+  .install-banner .txt{ font-size:13px; color: var(--ink-dim); line-height:1.4; }
+  .install-banner .txt b{ color: var(--ink); font-weight:500; }
+  .install-banner .actions{ display:flex; gap:8px; flex-shrink:0; }
+  .install-banner button{
+    font-family: var(--sans); font-size:12px; border-radius:7px; padding:6px 12px; cursor:pointer;
+  }
+  .install-banner .install-yes{ background: var(--moss); color: var(--bg); border:none; font-weight:500; }
+  .install-banner .install-yes:hover{ background:#9bb787; }
+  .install-banner .install-no{ background:transparent; color:var(--ink-faint); border:1px solid var(--line-strong); }
+
+  /* PWA: offline pill */
+  .offline-pill{
+    display:none;
+    align-items:center;
+    gap:6px;
+    font-family: var(--mono);
+    font-size:11px;
+    color: var(--amber);
+    background: rgba(209,161,92,0.1);
+    border: 1px solid var(--moss-dim);
+    border-radius: 20px;
+    padding: 4px 10px;
+    width: fit-content;
+    margin: 0 auto 1.25rem;
+  }
+  .offline-pill.show{ display:flex; }
+  .offline-pill .dot{ width:6px; height:6px; border-radius:50%; background: var(--amber); }
+
+  /* PWA: update toast */
+  .update-toast{
+    display:none;
+    position: fixed;
+    left:50%;
+    bottom: max(1.25rem, calc(env(safe-area-inset-bottom) + 0.75rem));
+    transform: translateX(-50%);
+    background: var(--bg-raised);
+    border: 1px solid var(--moss-dim);
+    border-radius: var(--radius);
+    padding: 0.7rem 0.9rem;
+    align-items:center;
+    gap:10px;
+    box-shadow: 0 8px 24px rgba(0,0,0,0.35);
+    z-index: 50;
+    max-width: calc(100vw - 2rem);
+  }
+  .update-toast.show{ display:flex; }
+  .update-toast span{ font-size:13px; color: var(--ink); white-space:nowrap; }
+  .update-toast button{
+    font-family: var(--sans); font-size:12px; font-weight:500;
+    background: var(--moss); color: var(--bg); border:none;
+    border-radius:7px; padding:6px 12px; cursor:pointer; flex-shrink:0;
+  }
+
+  /* Reader view */
+  .reader-back{
+    background:none;
+    border:none;
+    color: var(--ink-faint);
+    font-family: var(--mono);
+    font-size: 12px;
+    cursor:pointer;
+    padding: 0;
+    margin-bottom: 1.5rem;
+    display:flex;
+    align-items:center;
+    gap:6px;
+  }
+  .reader-back:hover{ color: var(--ink); }
+  .reader-entry{
+    padding: 1rem 0;
+    border-bottom: 1px solid var(--line);
+  }
+  .reader-entry:last-child{ border-bottom:none; }
+  .reader-entry .reader-meta{
+    font-family: var(--mono);
+    font-size: 11px;
+    color: var(--ink-faint);
+    margin-bottom: 6px;
+  }
+  .reader-entry .reader-meta .fork{ color: var(--amber); }
+  .reader-entry p{
+    font-family: var(--serif);
+    font-size: 19px;
+    line-height: 1.65;
+    margin: 0;
+  }
+  .read-thread-btn{
+    background:none;
+    border:none;
+    color: var(--ink-faint);
+    font-family: var(--mono);
+    font-size: 11px;
+    cursor:pointer;
+    text-decoration: underline;
+    padding:0;
+  }
+  .read-thread-btn:hover{ color: var(--moss); }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div class="brand">tan<span>gent</span></div>
+    <div class="viewtoggle">
+      <button id="btn-trail" class="active">trail</button>
+      <button id="btn-map">map</button>
+    </div>
+  </header>
+
+  <div style="text-align:right; margin-top:-1.25rem; margin-bottom:1.5rem; display:flex; justify-content:flex-end; gap:12px;">
+    <button id="btn-restore" style="background:none; border:none; color:var(--ink-faint); font-family:var(--mono); font-size:11px; cursor:pointer; text-decoration:underline; padding:0;">restore backup</button>
+    <button id="btn-backup" style="background:none; border:none; color:var(--ink-faint); font-family:var(--mono); font-size:11px; cursor:pointer; text-decoration:underline; padding:0;">back up your trail</button>
+    <input type="file" id="restoreFile" accept="application/json" style="display:none;">
+  </div>
+
+  <div id="installBanner" class="install-banner">
+    <div class="txt"><b>Install Tangent</b><br>Opens like a native app, works offline.</div>
+    <div class="actions">
+      <button class="install-yes" id="installYes">Install</button>
+      <button class="install-no" id="installNo">Not now</button>
+    </div>
+  </div>
+
+  <div id="offlinePill" class="offline-pill"><span class="dot"></span>offline — showing what's saved on this device</div>
+
+  <div id="resurfaceSlot"></div>
+
+  <div class="capture">
+    <textarea id="input" placeholder="What are you noticing right now?" rows="2" autofocus></textarea>
+    <div class="capture-foot">
+      <div>
+        <span id="branchctx" class="branchctx" style="display:none;"></span>
+        <button id="clearbranch" class="clearbranch" style="display:none;">cancel</button>
+      </div>
+      <button class="go" id="submit">drop a thought</button>
+    </div>
+  </div>
+
+  <div id="trailview"></div>
+  <div id="mapview" style="display:none;"></div>
+  <div id="readerview" style="display:none;"></div>
+
+  <div class="hint">everything here lives only in this browser</div>
+</div>
+
+<div id="updateToast" class="update-toast">
+  <span>A new version is ready.</span>
+  <button id="updateReload">Refresh</button>
+</div>
+
+<script>
+const STORAGE_KEY = 'tangent_nodes_v1';
+let nodes = JSON.parse(localStorage.getItem(STORAGE_KEY) || '[]');
+let branchFrom = null; // id of node being branched from
+
+function save(){ localStorage.setItem(STORAGE_KEY, JSON.stringify(nodes)); }
+function uid(){ return Math.random().toString(36).slice(2,9); }
+
+function fmtTime(ts){
+  const d = new Date(ts);
+  return d.toLocaleTimeString([], {hour:'numeric', minute:'2-digit'}).toLowerCase();
+}
+function fmtDay(ts){
+  const d = new Date(ts);
+  const today = new Date();
+  const isToday = d.toDateString() === today.toDateString();
+  if(isToday) return 'today';
+  return d.toLocaleDateString([], {month:'short', day:'numeric'});
+}
+
+function addNode(text, parentId){
+  const node = {
+    id: uid(),
+    text: text.trim(),
+    parentId: parentId || null,
+    ts: Date.now()
+  };
+  nodes.push(node);
+  save();
+  return node;
+}
+
+function setBranch(id){
+  branchFrom = id;
+  const n = nodes.find(x=>x.id===id);
+  const ctx = document.getElementById('branchctx');
+  const clear = document.getElementById('clearbranch');
+  ctx.style.display = 'inline';
+  clear.style.display = 'inline';
+  ctx.textContent = 'branching from: "' + (n.text.length>40? n.text.slice(0,40)+'…': n.text) + '"';
+  document.getElementById('input').focus();
+}
+function clearBranch(){
+  branchFrom = null;
+  document.getElementById('branchctx').style.display = 'none';
+  document.getElementById('clearbranch').style.display = 'none';
+}
+
+document.getElementById('clearbranch').addEventListener('click', clearBranch);
+
+let lastAddedId = null;
+
+document.getElementById('submit').addEventListener('click', ()=>{
+  const input = document.getElementById('input');
+  const text = input.value.trim();
+  if(!text) return;
+  const node = addNode(text, branchFrom);
+  lastAddedId = node.id;
+  input.value='';
+  clearBranch();
+  render();
+  input.focus();               // stay in flow — no reach for the mouse to capture the next thought
+});
+document.getElementById('input').addEventListener('keydown', (e)=>{
+  if(e.key === 'Enter' && !e.shiftKey){
+    e.preventDefault();
+    document.getElementById('submit').click();
+  }
+  if(e.key === 'Escape' && branchFrom){
+    e.preventDefault();
+    clearBranch();
+  }
+});
+
+document.getElementById('btn-backup').addEventListener('click', ()=>{
+  const data = JSON.stringify(nodes, null, 2);
+  const blob = new Blob([data], {type:'application/json'});
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  const dateStr = new Date().toISOString().slice(0,10);
+  a.href = url;
+  a.download = `tangent-backup-${dateStr}.json`;
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  URL.revokeObjectURL(url);
+});
+
+document.getElementById('btn-restore').addEventListener('click', ()=>{
+  document.getElementById('restoreFile').click();
+});
+document.getElementById('restoreFile').addEventListener('change', (e)=>{
+  const file = e.target.files[0];
+  if(!file) return;
+  const reader = new FileReader();
+  reader.onload = (evt)=>{
+    try{
+      const parsed = JSON.parse(evt.target.result);
+      if(!Array.isArray(parsed) || (parsed.length && !parsed[0].id)){
+        alert("That doesn't look like a Tangent backup file.");
+        return;
+      }
+      const ok = confirm(`This will replace your current trail (${nodes.length} thoughts) with the backup (${parsed.length} thoughts). Continue?`);
+      if(!ok) return;
+      nodes = parsed;
+      save();
+      render();
+    } catch(err){
+      alert("Couldn't read that file — make sure it's an unmodified Tangent backup.");
+    }
+  };
+  reader.readAsText(file);
+  e.target.value = '';
+});
+
+document.getElementById('btn-trail').addEventListener('click', ()=>switchView('trail'));
+document.getElementById('btn-map').addEventListener('click', ()=>switchView('map'));
+
+function switchView(v){
+  document.getElementById('btn-trail').classList.toggle('active', v==='trail');
+  document.getElementById('btn-map').classList.toggle('active', v==='map');
+  document.getElementById('trailview').style.display = v==='trail' ? 'block':'none';
+  document.getElementById('mapview').style.display = v==='map' ? 'block':'none';
+  document.getElementById('readerview').style.display = v==='reader' ? 'block':'none';
+  if(v==='map') renderMap();
+}
+
+function openReader(rootId){
+  const byId = Object.fromEntries(nodes.map(n=>[n.id,n]));
+  const members = nodes.filter(n=>getRootId(n.id, byId) === rootId);
+  members.sort((a,b)=>a.ts - b.ts);
+
+  let html = `<button class="reader-back" onclick="switchView('trail')">← back to trail</button>`;
+  members.forEach((m, i)=>{
+    const isFork = i > 0 && m.parentId !== members[i-1].id;
+    html += `<div class="reader-entry">
+      <div class="reader-meta">${fmtDay(m.ts)} · ${fmtTime(m.ts)}${isFork?' <span class="fork">· forked here</span>':''}</div>
+      <p>${escapeHtml(m.text)}</p>
+    </div>`;
+  });
+
+  document.getElementById('readerview').innerHTML = html;
+  document.getElementById('btn-trail').classList.remove('active');
+  document.getElementById('btn-map').classList.remove('active');
+  document.getElementById('trailview').style.display = 'none';
+  document.getElementById('mapview').style.display = 'none';
+  document.getElementById('readerview').style.display = 'block';
+}
+window.openReader = openReader;
+
+function classifyTemp(t){
+  if(t.quietDays <= 1) return {cls:'temp-hot', label:'hot'};
+  if(t.branchCount >= 2 && t.quietDays <= 6) return {cls:'temp-warm', label:'cooling'};
+  return {cls:'temp-dormant', label:'dormant'};
+}
+
+function renderTrail(){
+  const el = document.getElementById('trailview');
+  if(nodes.length===0){
+    el.innerHTML = '<div class="empty">no tangents yet — drop the first thought above</div>';
+    return;
+  }
+  // group by day, preserving insertion order, root nodes first with children nested right after
+  const byId = Object.fromEntries(nodes.map(n=>[n.id,n]));
+  const roots = nodes.filter(n=>!n.parentId);
+  const childrenOf = id => nodes.filter(n=>n.parentId===id);
+  const threadByRoot = Object.fromEntries(buildThreads().map(t=>[t.rootId, t]));
+
+  let html = '';
+  let lastDay = null;
+
+  function renderChain(startNode, depth){
+    let chunk = '';
+    let n = startNode;
+    // walk the primary chain (each node's first/only concern), branching shown as nested blocks
+    const day = fmtDay(n.ts);
+    if(day !== lastDay){
+      chunk += `<div class="day-label">${day}</div>`;
+      lastDay = day;
+    }
+    const kids = childrenOf(n.id);
+    const isBranchPoint = kids.length > 0;
+    const isNew = n.id === lastAddedId;
+    let tempBadge = '';
+    let readBtn = '';
+    if(depth === 0){
+      const t = threadByRoot[n.id];
+      if(t && t.branchCount > 0){
+        const {cls, label} = classifyTemp(t);
+        tempBadge = `<span class="temp ${cls}"><span class="temp-dot"></span>${label}</span>`;
+        readBtn = `<button class="read-thread-btn" onclick="event.stopPropagation(); openReader('${n.id}')">read thread</button>`;
+      }
+    }
+    chunk += `<div class="node-row ${isNew?'new':''}">
+      <div class="node-rail">
+        <div class="dot ${depth>0?'branch':''}"></div>
+        <div class="stem"></div>
+      </div>
+      <div class="node-body" onclick="setBranch('${n.id}')">
+        <p class="node-text">${escapeHtml(n.text)}</p>
+        <div class="node-meta"><span>${fmtTime(n.ts)}</span>${depth>0?'<span class="from">↳ tangent</span>':''}${tempBadge}${readBtn}</div>
+      </div>
+    </div>`;
+    if(kids.length){
+      chunk += `<div class="branch-indent">`;
+      kids.forEach(k => { chunk += renderChain(k, depth+1); });
+      chunk += `</div>`;
+    }
+    return chunk;
+  }
+
+  roots.forEach(r => { html += renderChain(r, 0); });
+  el.innerHTML = html;
+}
+
+function escapeHtml(s){
+  return s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+}
+
+// Simple radial/tree map view using SVG
+function renderMap(){
+  const el = document.getElementById('mapview');
+  if(nodes.length===0){
+    el.innerHTML = '<div class="empty">nothing to map yet</div>';
+    return;
+  }
+  const roots = nodes.filter(n=>!n.parentId);
+  const childrenOf = id => nodes.filter(n=>n.parentId===id);
+
+  const positions = {};
+  const W = 620;
+  const rowH = 56;
+  let rowCounter = 0;
+
+  function layout(n, depth){
+    const y = 30 + rowCounter*rowH;
+    const x = 40 + depth*90;
+    positions[n.id] = {x, y, depth};
+    rowCounter++;
+    childrenOf(n.id).forEach(k=>layout(k, depth+1));
+  }
+  roots.forEach(r=>layout(r,0));
+
+  const H = 60 + rowCounter*rowH;
+
+  let svg = `<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" xmlns="http://www.w3.org/2000/svg">`;
+  // edges
+  nodes.forEach(n=>{
+    if(n.parentId && positions[n.parentId]){
+      const p = positions[n.parentId], c = positions[n.id];
+      svg += `<path d="M${p.x} ${p.y} C ${p.x+30} ${p.y}, ${c.x-30} ${c.y}, ${c.x} ${c.y}" fill="none" stroke="#454d34" stroke-width="1.2"/>`;
+    }
+  });
+  // nodes
+  nodes.forEach(n=>{
+    const p = positions[n.id];
+    const isRoot = !n.parentId;
+    svg += `<circle cx="${p.x}" cy="${p.y}" r="5" fill="${isRoot? '#8ba377':'#d1a15c'}"/>`;
+    const label = n.text.length>34? n.text.slice(0,34)+'…' : n.text;
+    svg += `<text x="${p.x+12}" y="${p.y-4}" class="mapnode-label">${escapeHtml(label)}</text>`;
+    svg += `<text x="${p.x+12}" y="${p.y+10}" class="mapnode-sub">${fmtDay(n.ts)} · ${fmtTime(n.ts)}</text>`;
+  });
+  svg += `</svg>`;
+
+  el.innerHTML = `<div class="maptip">each branch is a moment you turned off the main road</div><div class="mapwrap">${svg}</div>`;
+}
+
+// --- Resurfacing ---
+const DISMISS_KEY = 'tangent_dismissed_v1';
+function todayStr(){ return new Date().toDateString(); }
+function getDismissedToday(){
+  const d = JSON.parse(localStorage.getItem(DISMISS_KEY) || '{}');
+  return d[todayStr()] || [];
+}
+function dismissToday(id){
+  const d = JSON.parse(localStorage.getItem(DISMISS_KEY) || '{}');
+  const list = d[todayStr()] || [];
+  list.push(id);
+  d[todayStr()] = list;
+  localStorage.setItem(DISMISS_KEY, JSON.stringify(d));
+}
+function daysAgo(ts){
+  return Math.floor((Date.now() - ts) / (1000*60*60*24));
+}
+function hashStr(s){
+  let h = 0;
+  for(let i=0;i<s.length;i++){ h = (h*31 + s.charCodeAt(i)) >>> 0; }
+  return h;
+}
+function getRootId(id, byId){
+  let cur = byId[id];
+  while(cur && cur.parentId && byId[cur.parentId]) cur = byId[cur.parentId];
+  return cur ? cur.id : id;
+}
+
+// Build one "thread" per root: all descendant nodes, branch count, and when it last saw activity.
+function buildThreads(){
+  const byId = Object.fromEntries(nodes.map(n=>[n.id,n]));
+  const childOfSet = new Set(nodes.map(n=>n.parentId).filter(Boolean));
+  const roots = nodes.filter(n=>!n.parentId);
+  return roots.map(root=>{
+    const members = nodes.filter(n=>getRootId(n.id, byId) === root.id);
+    const leaves = members.filter(n=>!childOfSet.has(n.id));
+    const lastTs = Math.max(...members.map(n=>n.ts));
+    return {
+      rootId: root.id,
+      branchCount: members.length - 1,      // forks beyond the root thought
+      quietDays: daysAgo(lastTs),
+      lastTs,
+      leaves
+    };
+  });
+}
+
+// Prefer threads that forked a lot early and then went quiet — that's usually
+// where the more interesting unfinished thinking is, not just "oldest".
+function pickResurfaceCandidate(){
+  const dismissed = new Set(getDismissedToday());
+  const threads = buildThreads();
+
+  const bursty = threads
+    .filter(t => t.branchCount >= 2 && t.quietDays >= 2)
+    .map(t => ({...t, score: t.branchCount * Math.log2(t.quietDays + 1)}))
+    .sort((a,b)=> b.score - a.score);
+
+  const pickFromThread = (t) => {
+    const candidates = t.leaves.filter(n=>!dismissed.has(n.id));
+    if(candidates.length===0) return null;
+    // the leaf that was touched most recently is where the thread actually stopped
+    candidates.sort((a,b)=>b.ts - a.ts);
+    return {node: candidates[0], reason: `${t.branchCount} branches, then quiet for ${t.quietDays} days`};
+  };
+
+  // deterministic per day across today's top few bursty-then-quiet threads
+  const top = bursty.slice(0,3);
+  for(let i=0;i<top.length;i++){
+    const idx = (hashStr(todayStr()) + i) % top.length;
+    const result = pickFromThread(top[idx]);
+    if(result) return result;
+  }
+
+  // fallback: no thread ever really took off — just surface the oldest untouched leaf
+  const plain = threads
+    .flatMap(t => t.leaves.map(n=>({node:n, t})))
+    .filter(({node}) => daysAgo(node.ts) >= 1 && !dismissed.has(node.id))
+    .sort((a,b)=> a.node.ts - b.node.ts);
+  if(plain.length===0) return null;
+  const p = plain[0];
+  return {node: p.node, reason: `left untouched · ${daysAgo(p.node.ts)===1?'a day ago':daysAgo(p.node.ts)+' days ago'}`};
+}
+
+function renderResurface(){
+  const slot = document.getElementById('resurfaceSlot');
+  const picked = pickResurfaceCandidate();
+  if(!picked){ slot.innerHTML = ''; return; }
+  const {node: candidate, reason} = picked;
+  slot.innerHTML = `
+    <div class="resurface">
+      <div class="resurface-eyebrow">resurfaced</div>
+      <p class="resurface-text">${escapeHtml(candidate.text)}</p>
+      <div class="resurface-when">${reason}</div>
+      <div class="resurface-actions">
+        <button class="pick" id="resurface-pick">pick it back up</button>
+        <button class="skip" id="resurface-skip">not now</button>
+      </div>
+    </div>`;
+  document.getElementById('resurface-pick').addEventListener('click', ()=>{
+    setBranch(candidate.id);
+    slot.innerHTML = '';
+    window.scrollTo({top:0, behavior:'smooth'});
+  });
+  document.getElementById('resurface-skip').addEventListener('click', ()=>{
+    dismissToday(candidate.id);
+    slot.innerHTML = '';
+  });
+}
+
+function render(){
+  renderTrail();
+  renderResurface();
+}
+
+// expose for inline onclick
+window.setBranch = setBranch;
+
+render();
+
+// --- Handle app-shortcut launches (manifest "shortcuts") ---
+(function handleShortcut(){
+  const params = new URLSearchParams(location.search);
+  const action = params.get('action');
+  if(action === 'capture'){
+    document.getElementById('input').focus();
+  } else if(action === 'map'){
+    switchView('map');
+  }
+  if(action){
+    history.replaceState({}, '', location.pathname);
+  }
+})();
+
+// --- Offline / online state ---
+const offlinePill = document.getElementById('offlinePill');
+function updateOnlineState(){
+  offlinePill.classList.toggle('show', !navigator.onLine);
+}
+window.addEventListener('online', updateOnlineState);
+window.addEventListener('offline', updateOnlineState);
+updateOnlineState();
+
+// --- Service worker registration + update flow ---
+if('serviceWorker' in navigator){
+  window.addEventListener('load', () => {
+    navigator.serviceWorker.register('sw.js').then(reg => {
+      // A new worker was found — wait for it to finish installing, then offer the refresh
+      reg.addEventListener('updatefound', () => {
+        const newWorker = reg.installing;
+        if(!newWorker) return;
+        newWorker.addEventListener('statechange', () => {
+          if(newWorker.state === 'installed' && navigator.serviceWorker.controller){
+            document.getElementById('updateToast').classList.add('show');
+          }
+        });
+      });
+    }).catch(err => {
+      console.warn('Service worker registration failed:', err);
+    });
+
+    let refreshing = false;
+    navigator.serviceWorker.addEventListener('controllerchange', () => {
+      if(refreshing) return;
+      refreshing = true;
+      location.reload();
+    });
+  });
+}
+document.getElementById('updateReload').addEventListener('click', () => {
+  navigator.serviceWorker.getRegistration().then(reg => {
+    if(reg && reg.waiting){
+      reg.waiting.postMessage({type:'SKIP_WAITING'});
+    } else {
+      location.reload();
+    }
+  });
+});
+
+// --- Install prompt (Android / desktop Chrome & Edge) ---
+const INSTALL_DISMISS_KEY = 'tangent_install_dismissed';
+let deferredInstallPrompt = null;
+const installBanner = document.getElementById('installBanner');
+
+function isStandalone(){
+  return window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone === true;
+}
+function wasDismissedRecently(){
+  const ts = Number(localStorage.getItem(INSTALL_DISMISS_KEY) || 0);
+  return (Date.now() - ts) < (1000*60*60*24*7); // don't nag more than once a week
+}
+
+window.addEventListener('beforeinstallprompt', (e) => {
+  e.preventDefault();
+  deferredInstallPrompt = e;
+  if(!isStandalone() && !wasDismissedRecently()){
+    installBanner.classList.add('show');
+  }
+});
+
+document.getElementById('installYes').addEventListener('click', async () => {
+  installBanner.classList.remove('show');
+  if(deferredInstallPrompt){
+    deferredInstallPrompt.prompt();
+    await deferredInstallPrompt.userChoice;
+    deferredInstallPrompt = null;
+  }
+});
+document.getElementById('installNo').addEventListener('click', () => {
+  installBanner.classList.remove('show');
+  localStorage.setItem(INSTALL_DISMISS_KEY, String(Date.now()));
+});
+window.addEventListener('appinstalled', () => {
+  installBanner.classList.remove('show');
+  deferredInstallPrompt = null;
+});
+
+// --- iOS: no beforeinstallprompt exists, so show manual instructions instead ---
+(function iosInstallHint(){
+  const isIOS = /iphone|ipad|ipod/i.test(navigator.userAgent);
+  if(isIOS && !isStandalone() && !wasDismissedRecently()){
+    installBanner.classList.add('show');
+    installBanner.querySelector('.txt').innerHTML =
+      '<b>Install Tangent</b><br>Tap the share icon, then "Add to Home Screen".';
+    document.getElementById('installYes').style.display = 'none';
+  }
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,77 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>Tangent — offline</title>
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,wght@0,400;1,400&family=IBM+Plex+Sans:wght@400;500&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --bg:#14170f; --ink:#eee9dc; --ink-dim:#a7ab99; --ink-faint:#6d7263;
+    --moss:#8ba377; --amber:#d1a15c; --line:#33392a;
+  }
+  *{ box-sizing:border-box; }
+  html,body{ height:100%; }
+  body{
+    margin:0; background:var(--bg); color:var(--ink);
+    font-family:'IBM Plex Sans',sans-serif;
+    display:flex; align-items:center; justify-content:center;
+    padding: max(1.5rem, env(safe-area-inset-top)) 1.5rem max(1.5rem, env(safe-area-inset-bottom));
+  }
+  .card{ max-width: 380px; text-align:center; }
+  .dot{
+    width:14px; height:14px; border-radius:50%; background:var(--ink-faint);
+    margin: 0 auto 1.25rem; position:relative;
+  }
+  .dot::after{
+    content:''; position:absolute; inset:-6px; border-radius:50%;
+    border:1px solid var(--line);
+  }
+  h1{
+    font-family:'Fraunces',serif; font-style:italic; font-weight:400;
+    font-size:22px; margin: 0 0 0.6rem;
+  }
+  p{ color:var(--ink-dim); font-size:14px; line-height:1.6; margin:0 0 1.5rem; }
+  .status{
+    font-family:'IBM Plex Mono',monospace; font-size:11px; color:var(--ink-faint);
+    text-transform:uppercase; letter-spacing:1px; margin-bottom:1.5rem;
+  }
+  .status.online{ color:var(--moss); }
+  button{
+    font-family:'IBM Plex Sans',sans-serif; font-size:13px; font-weight:500;
+    color:var(--bg); background:var(--moss); border:none;
+    padding:9px 18px; border-radius:8px; cursor:pointer;
+  }
+  button:hover{ background:#9bb787; }
+  .hint{ margin-top:1.25rem; font-family:'IBM Plex Mono',monospace; font-size:11px; color:var(--ink-faint); }
+</style>
+</head>
+<body>
+  <div class="card">
+    <div class="dot"></div>
+    <h1>the thread's paused, not lost</h1>
+    <p>No connection right now. Anything already on your trail is still safely stored on this device — you just can't reach a page that hasn't been cached yet.</p>
+    <div class="status" id="status">checking connection…</div>
+    <button id="retry">try again</button>
+    <div class="hint">reconnects automatically when the network's back</div>
+  </div>
+
+<script>
+  const statusEl = document.getElementById('status');
+  function updateStatus(){
+    if(navigator.onLine){
+      statusEl.textContent = 'back online';
+      statusEl.classList.add('online');
+      setTimeout(()=>location.reload(), 600);
+    } else {
+      statusEl.textContent = 'still offline';
+      statusEl.classList.remove('online');
+    }
+  }
+  document.getElementById('retry').addEventListener('click', ()=>location.reload());
+  window.addEventListener('online', updateStatus);
+  window.addEventListener('offline', updateStatus);
+  updateStatus();
+</script>
+</body>
+</html>
